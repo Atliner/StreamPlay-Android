@@ -120,7 +120,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         urlInput = editField("Direct video URL: mp4, mkv, m3u8, mpd, ism, rtsp")
-        subtitleUrlInput = editField("Optional external subtitle URL: .srt or .vtt").apply {
+        subtitleUrlInput = editField("Optional external subtitle URL: .srt, .vtt, .ass").apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         }
 
@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
 
         val renderersFactory = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
         player = ExoPlayer.Builder(this)
             .setRenderersFactory(renderersFactory)
@@ -454,7 +454,7 @@ class MainActivity : AppCompatActivity() {
             trackSelector.buildUponParameters()
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-                .addOverride(TrackSelectionOverride(group, option.trackIndex))
+                .addOverride(TrackSelectionOverride(group, listOf(option.trackIndex)))
         )
         status("Selected ${option.label}")
     }
@@ -471,7 +471,7 @@ class MainActivity : AppCompatActivity() {
         trackSelector.setParameters(
             builder
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .addOverride(TrackSelectionOverride(group, option.trackIndex))
+                .addOverride(TrackSelectionOverride(group, listOf(option.trackIndex)))
         )
         status("Selected ${option.label}")
     }

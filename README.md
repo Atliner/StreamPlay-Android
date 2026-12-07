@@ -16,18 +16,20 @@ Repository: <https://github.com/Atliner/StreamPlay-Android>
 - Automatic track detection after stream preparation.
 - Audio track selector shown in the UI.
 - Subtitle selector shown in the UI, including an explicit “off” option.
+- Optional external subtitle URL support for `.srt`, `.vtt`, `.ass`, and `.ssa`.
 - Share/open URL support from Android browsers and apps.
 - Fullscreen landscape mode; press Android Back to exit fullscreen.
-- FFmpeg decoder dependency and preferred extension renderers for wider audio codec coverage where supported.
+- Playback speed button: 1.0x, 1.25x, 1.5x, 2.0x, 0.75x.
 - GitHub Actions workflow builds a release APK and uploads it to GitHub artifacts.
 
 ## How to use
 
 1. Open the app.
 2. Paste a direct video URL.
-3. Tap **Play now**.
-4. Wait until the stream is ready. Audio and subtitle tracks appear in the two selectors.
-5. Choose the preferred audio track or subtitle track.
+3. Optional: paste an external subtitle URL.
+4. Tap **Play now**.
+5. Wait until the stream is ready. Audio and subtitle tracks appear in the two selectors.
+6. Choose the preferred audio track or subtitle track.
 
 ## Build locally
 
