@@ -6,6 +6,8 @@
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.StreamPlay"
         android:label="StreamPlay"
         android:resizeableActivity="true"

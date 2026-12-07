@@ -3,6 +3,7 @@ package io.atliner.streamplay
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -41,7 +42,9 @@ import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.smoothstreaming.SsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import okhttp3.OkHttpClient
@@ -50,11 +53,14 @@ import java.util.concurrent.TimeUnit
 
 @UnstableApi
 class MainActivity : AppCompatActivity() {
+
     private lateinit var playerView: PlayerView
     private lateinit var controlsPanel: LinearLayout
     private lateinit var urlInput: EditText
+    private lateinit var subtitleUrlInput: EditText
     private lateinit var playButton: Button
     private lateinit var fullscreenButton: Button
+    private lateinit var speedButton: Button
     private lateinit var audioSpinner: Spinner
     private lateinit var subtitleSpinner: Spinner
     private lateinit var statusText: TextView
@@ -67,6 +73,8 @@ class MainActivity : AppCompatActivity() {
     private val audioOptions = mutableListOf<TrackOption>()
     private val subtitleOptions = mutableListOf<TrackOption>()
     private var isUpdatingSpinners = false
+    private val speeds = floatArrayOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+    private var speedIndex = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,48 +119,41 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(0xFF111827.toInt())
         }
 
-        urlInput = EditText(this).apply {
-            hint = "Direct video URL: mp4, mkv, m3u8, mpd, ism, rtsp"
-            setSingleLine(true)
-            setTextColor(0xFFF8FAFC.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+        urlInput = editField("Direct video URL: mp4, mkv, m3u8, mpd, ism, rtsp")
+        subtitleUrlInput = editField("Optional external subtitle URL: .srt or .vtt").apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         }
 
         val buttonsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            layoutParams = rowParams(dp(10))
         }
 
         playButton = Button(this).apply {
             text = "Play now"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
         }
-
         fullscreenButton = Button(this).apply {
             text = "Fullscreen"
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = dp(8)
+                leftMargin = dp(6)
+            }
+        }
+        speedButton = Button(this).apply {
+            text = "1.0x"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f).apply {
+                leftMargin = dp(6)
             }
         }
 
         buttonsRow.addView(playButton)
         buttonsRow.addView(fullscreenButton)
+        buttonsRow.addView(speedButton)
 
         val tracksRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            layoutParams = rowParams(dp(10))
         }
 
         audioSpinner = Spinner(this).apply {
@@ -170,15 +171,12 @@ class MainActivity : AppCompatActivity() {
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+            layoutParams = rowParams(dp(8))
         }
 
         loading = ProgressBar(this).apply {
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) }
         }
         statusText = TextView(this).apply {
             text = "Ready. Paste a direct stream link and press Play."
@@ -191,6 +189,7 @@ class MainActivity : AppCompatActivity() {
         statusRow.addView(statusText)
 
         controlsPanel.addView(urlInput)
+        controlsPanel.addView(subtitleUrlInput)
         controlsPanel.addView(buttonsRow)
         controlsPanel.addView(tracksRow)
         controlsPanel.addView(statusRow)
@@ -198,9 +197,28 @@ class MainActivity : AppCompatActivity() {
         root.addView(playerView)
         root.addView(controlsPanel)
         setContentView(root)
+
         setupSpinner(audioSpinner, listOf("Audio: auto"))
         setupSpinner(subtitleSpinner, listOf("Subtitles: off"))
     }
+
+    private fun editField(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        setSingleLine(true)
+        setTextColor(0xFFF8FAFC.toInt())
+        setHintTextColor(0xFF94A3B8.toInt())
+        textSize = 14f
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun rowParams(top: Int) = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = top }
 
     private fun initialisePlayer() {
         trackSelector = DefaultTrackSelector(this).apply {
@@ -213,12 +231,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                2_500,
-                30_000,
-                800,
-                1_500
-            )
+            .setBufferDurationsMs(2_500, 30_000, 800, 1_500)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -235,6 +248,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val renderersFactory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
 
         player = ExoPlayer.Builder(this)
@@ -251,8 +265,8 @@ class MainActivity : AppCompatActivity() {
                         when (playbackState) {
                             Player.STATE_BUFFERING -> status("Buffering fast start…")
                             Player.STATE_READY -> {
-                                status("Playing. ${audioOptions.size} audio option(s), ${subtitleOptions.size - 1} subtitle option(s).")
                                 refreshTracks(exo.currentTracks)
+                                status("Playing. ${audioOptions.size} audio track(s), ${maxOf(subtitleOptions.size - 1, 0)} subtitle track(s) found.")
                             }
                             Player.STATE_ENDED -> status("Finished.")
                             Player.STATE_IDLE -> status("Ready.")
@@ -265,8 +279,12 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onPlayerError(error: PlaybackException) {
                         loading.visibility = View.GONE
-                        status("Playback error: ${error.errorCodeName}. Check URL or stream format.")
-                        Toast.makeText(this@MainActivity, error.localizedMessage ?: error.errorCodeName, Toast.LENGTH_LONG).show()
+                        status("Playback error: ${error.errorCodeName}. Check the URL or the stream format.")
+                        Toast.makeText(
+                            this@MainActivity,
+                            error.localizedMessage ?: error.errorCodeName,
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 })
             }
@@ -284,10 +302,18 @@ class MainActivity : AppCompatActivity() {
 
         fullscreenButton.setOnClickListener { toggleFullscreen() }
 
+        speedButton.setOnClickListener {
+            speedIndex = (speedIndex + 1) % speeds.size
+            val speed = speeds[speedIndex]
+            player?.setPlaybackSpeed(speed)
+            speedButton.text = "${speed}x"
+        }
+
         audioSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (!isUpdatingSpinners) selectAudio(position)
             }
+
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
@@ -295,6 +321,7 @@ class MainActivity : AppCompatActivity() {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (!isUpdatingSpinners) selectSubtitle(position)
             }
+
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
     }
@@ -303,8 +330,10 @@ class MainActivity : AppCompatActivity() {
         val uri = Uri.parse(rawUrl)
         audioOptions.clear()
         subtitleOptions.clear()
+        isUpdatingSpinners = true
         setupSpinner(audioSpinner, listOf("Audio: detecting…"))
         setupSpinner(subtitleSpinner, listOf("Subtitles: detecting…"))
+        isUpdatingSpinners = false
         status("Opening stream and detecting tracks…")
         loading.visibility = View.VISIBLE
 
@@ -313,21 +342,50 @@ class MainActivity : AppCompatActivity() {
             .setMimeType(mimeTypeFor(uri.toString()))
             .build()
 
+        val baseSource = buildMediaSource(mediaItem, uri.toString())
+        val externalSubtitle = subtitleUrlInput.text?.toString()?.trim().orEmpty()
+        val finalSource = if (externalSubtitle.isNotBlank()) {
+            MergingMediaSource(baseSource, externalSubtitleSource(externalSubtitle))
+        } else {
+            baseSource
+        }
+
         player?.apply {
             stop()
             clearMediaItems()
-            setMediaSource(buildMediaSource(mediaItem, uri.toString()))
+            setMediaSource(finalSource)
             prepare()
             playWhenReady = true
         }
     }
 
+    private fun externalSubtitleSource(url: String): MediaSource {
+        val mime = when {
+            url.endsWith(".vtt", true) -> MimeTypes.TEXT_VTT
+            url.endsWith(".ssa", true) || url.endsWith(".ass", true) -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        val config = MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+            .setMimeType(mime)
+            .setLanguage(Locale.getDefault().language)
+            .setLabel("External")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        return SingleSampleMediaSource.Factory(dataSourceFactory)
+            .createMediaSource(config, C.TIME_UNSET)
+    }
+
     private fun buildMediaSource(mediaItem: MediaItem, url: String): MediaSource = when {
-        url.endsWith(".m3u8", ignoreCase = true) -> HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-        url.endsWith(".mpd", ignoreCase = true) -> DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-        url.contains("/manifest", ignoreCase = true) || url.endsWith(".ism", ignoreCase = true) -> SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-        url.startsWith("rtsp://", ignoreCase = true) -> RtspMediaSource.Factory().createMediaSource(mediaItem)
-        else -> ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.endsWith(".m3u8", ignoreCase = true) ->
+            HlsMediaSource.Factory(dataSourceFactory).setAllowChunklessPreparation(true).createMediaSource(mediaItem)
+        url.endsWith(".mpd", ignoreCase = true) ->
+            DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.endsWith(".ism", ignoreCase = true) || url.contains("/manifest", ignoreCase = true) ->
+            SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.startsWith("rtsp://", ignoreCase = true) ->
+            RtspMediaSource.Factory().createMediaSource(mediaItem)
+        else ->
+            ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
     }
 
     private fun refreshTracks(tracks: Tracks) {
@@ -342,7 +400,7 @@ class MainActivity : AppCompatActivity() {
                 when (group.type) {
                     C.TRACK_TYPE_AUDIO -> newAudio.add(
                         TrackOption(
-                            label = "Audio: ${format.toHumanName(i)}",
+                            label = "Audio: " + format.toHumanName(newAudio.size),
                             trackType = C.TRACK_TYPE_AUDIO,
                             trackGroup = trackGroup,
                             trackIndex = i
@@ -350,7 +408,7 @@ class MainActivity : AppCompatActivity() {
                     )
                     C.TRACK_TYPE_TEXT -> newSubtitles.add(
                         TrackOption(
-                            label = "Sub: ${format.toHumanName(i)}",
+                            label = "Sub: " + format.toHumanName(newSubtitles.size - 1),
                             trackType = C.TRACK_TYPE_TEXT,
                             trackGroup = trackGroup,
                             trackIndex = i
@@ -365,7 +423,11 @@ class MainActivity : AppCompatActivity() {
         updateSpinnerIfChanged(subtitleSpinner, subtitleOptions, newSubtitles)
     }
 
-    private fun updateSpinnerIfChanged(spinner: Spinner, current: MutableList<TrackOption>, fresh: List<TrackOption>) {
+    private fun updateSpinnerIfChanged(
+        spinner: Spinner,
+        current: MutableList<TrackOption>,
+        fresh: List<TrackOption>
+    ) {
         if (current.map { it.label } == fresh.map { it.label }) return
         current.clear()
         current.addAll(fresh)
@@ -381,7 +443,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectAudio(position: Int) {
         val option = audioOptions.getOrNull(position) ?: return
-        if (option.trackGroup == null) {
+        val group = option.trackGroup
+        if (group == null) {
             trackSelector.setParameters(
                 trackSelector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             )
@@ -390,8 +453,8 @@ class MainActivity : AppCompatActivity() {
         trackSelector.setParameters(
             trackSelector.buildUponParameters()
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                .addOverride(TrackSelectionOverride(option.trackGroup, option.trackIndex))
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                .addOverride(TrackSelectionOverride(group, option.trackIndex))
         )
         status("Selected ${option.label}")
     }
@@ -399,7 +462,8 @@ class MainActivity : AppCompatActivity() {
     private fun selectSubtitle(position: Int) {
         val option = subtitleOptions.getOrNull(position) ?: return
         val builder = trackSelector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_TEXT)
-        if (option.trackGroup == null) {
+        val group = option.trackGroup
+        if (group == null) {
             trackSelector.setParameters(builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true))
             status("Subtitles off")
             return
@@ -407,7 +471,7 @@ class MainActivity : AppCompatActivity() {
         trackSelector.setParameters(
             builder
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .addOverride(TrackSelectionOverride(option.trackGroup, option.trackIndex))
+                .addOverride(TrackSelectionOverride(group, option.trackIndex))
         )
         status("Selected ${option.label}")
     }
@@ -419,10 +483,13 @@ class MainActivity : AppCompatActivity() {
     private fun enterFullscreen() {
         isFullscreen = true
         controlsPanel.visibility = View.GONE
+        fullscreenButton.text = "Exit"
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            window.insetsController?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-            window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         } else {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (
@@ -439,8 +506,9 @@ class MainActivity : AppCompatActivity() {
     private fun exitFullscreen() {
         isFullscreen = false
         controlsPanel.visibility = View.VISIBLE
+        fullscreenButton.text = "Fullscreen"
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.insetsController?.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
         } else {
             @Suppress("DEPRECATION")
@@ -467,6 +535,11 @@ class MainActivity : AppCompatActivity() {
             urlInput.setText(it)
             play(it)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        player?.pause()
     }
 
     override fun onDestroy() {
