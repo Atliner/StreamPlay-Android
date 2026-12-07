@@ -1,0 +1,29 @@
+package io.atliner.streamplay
+
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+
+/** A UI-selectable audio or text track detected by Media3/ExoPlayer. */
+data class TrackOption(
+    val label: String,
+    val trackType: Int,
+    val trackGroup: TrackGroup?,
+    val trackIndex: Int
+) {
+    companion object {
+        fun none(label: String, trackType: Int) = TrackOption(label, trackType, null, C.INDEX_UNSET)
+    }
+}
+
+fun Format.toHumanName(index: Int): String {
+    val parts = buildList {
+        if (!label.isNullOrBlank()) add(label!!)
+        if (!language.isNullOrBlank() && language != "und") add(language!!)
+        if (channelCount > 0) add("${channelCount}ch")
+        if (sampleRate > 0) add("${sampleRate / 1000}kHz")
+        if (width > 0 && height > 0) add("${width}x${height}")
+        if (!sampleMimeType.isNullOrBlank()) add(sampleMimeType!!.substringAfterLast('/'))
+    }
+    return if (parts.isEmpty()) "Track ${index + 1}" else parts.distinct().joinToString(" • ")
+}

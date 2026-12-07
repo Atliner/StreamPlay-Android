@@ -1,0 +1,14 @@
+<resources>
+    <style name="Theme.StreamPlay" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/stream_blue</item>
+        <item name="colorPrimary">@color/stream_blue</item>
+        <item name="colorPrimaryVariant">@color/stream_surface</item>
+        <item name="colorOnPrimary">@color/stream_black</item>
+        <item name="android:navigationBarColor">@color/stream_black</item>
+        <item name="android:statusBarColor">@color/stream_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
