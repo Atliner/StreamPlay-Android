@@ -30,8 +30,8 @@ android {
 
     signingConfigs {
         create("release") {
-            // CI creates a debug-signed release APK if no private keystore is supplied.
-            // For production, add a real upload/release keystore via GitHub Secrets.
+            // CI creates this keystore before running assembleRelease.
+            // For production distribution, replace it with a private release keystore via GitHub Secrets.
             storeFile = file("debug-release.keystore")
             storePassword = "streamplay"
             keyAlias = "streamplay"
@@ -69,7 +69,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")
-    implementation("androidx.media3:media3-exoplayer-ffmpeg-decoder:$media3")
+    implementation("androidx.media3:media3-decoder-ffmpeg:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

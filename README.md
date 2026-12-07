@@ -17,8 +17,8 @@ Repository: <https://github.com/Atliner/StreamPlay-Android>
 - Audio track selector shown in the UI.
 - Subtitle selector shown in the UI, including an explicit “off” option.
 - Share/open URL support from Android browsers and apps.
-- Fullscreen landscape mode.
-- FFmpeg audio extension dependency included for wider audio codec coverage where available.
+- Fullscreen landscape mode; press Android Back to exit fullscreen.
+- FFmpeg decoder dependency and preferred extension renderers for wider audio codec coverage where supported.
 - GitHub Actions workflow builds a release APK and uploads it to GitHub artifacts.
 
 ## How to use
@@ -72,7 +72,13 @@ Every push to `main` runs `.github/workflows/android-apk.yml` and uploads the AP
 StreamPlay-release-apk
 ```
 
-To get a permanent release APK:
+Path in GitHub:
+
+```text
+Actions → latest “Build Android APK” run → Artifacts → StreamPlay-release-apk
+```
+
+To get a permanent release APK attached to a GitHub Release:
 
 ```bash
 git tag v1.0.0

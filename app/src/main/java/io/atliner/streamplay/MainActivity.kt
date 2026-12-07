@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -16,6 +18,7 @@ import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.media3.common.C
@@ -26,9 +29,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -46,6 +51,7 @@ import java.util.concurrent.TimeUnit
 @UnstableApi
 class MainActivity : AppCompatActivity() {
     private lateinit var playerView: PlayerView
+    private lateinit var controlsPanel: LinearLayout
     private lateinit var urlInput: EditText
     private lateinit var playButton: Button
     private lateinit var fullscreenButton: Button
@@ -55,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var loading: ProgressBar
 
     private lateinit var trackSelector: DefaultTrackSelector
+    private lateinit var dataSourceFactory: DataSource.Factory
     private var player: ExoPlayer? = null
     private var isFullscreen = false
     private val audioOptions = mutableListOf<TrackOption>()
@@ -68,6 +75,12 @@ class MainActivity : AppCompatActivity() {
         buildLayout()
         initialisePlayer()
         bindActions()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isFullscreen) exitFullscreen() else finish()
+            }
+        })
 
         val sharedUrl = intent?.dataString
         if (!sharedUrl.isNullOrBlank()) {
@@ -92,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val controls = LinearLayout(this).apply {
+        controlsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(14))
             setBackgroundColor(0xFF111827.toInt())
@@ -177,13 +190,13 @@ class MainActivity : AppCompatActivity() {
         statusRow.addView(loading)
         statusRow.addView(statusText)
 
-        controls.addView(urlInput)
-        controls.addView(buttonsRow)
-        controls.addView(tracksRow)
-        controls.addView(statusRow)
+        controlsPanel.addView(urlInput)
+        controlsPanel.addView(buttonsRow)
+        controlsPanel.addView(tracksRow)
+        controlsPanel.addView(statusRow)
 
         root.addView(playerView)
-        root.addView(controls)
+        root.addView(controlsPanel)
         setContentView(root)
         setupSpinner(audioSpinner, listOf("Audio: auto"))
         setupSpinner(subtitleSpinner, listOf("Subtitles: off"))
@@ -201,12 +214,15 @@ class MainActivity : AppCompatActivity() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                2_500, 30_000, 800, 1_500
+                2_500,
+                30_000,
+                800,
+                1_500
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val dataSourceFactory = DefaultDataSource.Factory(
+        dataSourceFactory = DefaultDataSource.Factory(
             this,
             OkHttpDataSource.Factory(
                 OkHttpClient.Builder()
@@ -218,7 +234,11 @@ class MainActivity : AppCompatActivity() {
             ).setUserAgent("StreamPlay/1.0 Android")
         )
 
+        val renderersFactory = DefaultRenderersFactory(this)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+
         player = ExoPlayer.Builder(this)
+            .setRenderersFactory(renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -294,24 +314,20 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         player?.apply {
+            stop()
+            clearMediaItems()
             setMediaSource(buildMediaSource(mediaItem, uri.toString()))
             prepare()
             playWhenReady = true
         }
     }
 
-    private fun buildMediaSource(mediaItem: MediaItem, url: String): MediaSource {
-        val dataSourceFactory = DefaultDataSource.Factory(
-            this,
-            OkHttpDataSource.Factory(OkHttpClient()).setUserAgent("StreamPlay/1.0 Android")
-        )
-        return when {
-            url.endsWith(".m3u8", ignoreCase = true) -> HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            url.endsWith(".mpd", ignoreCase = true) -> DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            url.contains("/manifest", ignoreCase = true) || url.endsWith(".ism", ignoreCase = true) -> SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            url.startsWith("rtsp://", ignoreCase = true) -> RtspMediaSource.Factory().createMediaSource(mediaItem)
-            else -> ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-        }
+    private fun buildMediaSource(mediaItem: MediaItem, url: String): MediaSource = when {
+        url.endsWith(".m3u8", ignoreCase = true) -> HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.endsWith(".mpd", ignoreCase = true) -> DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.contains("/manifest", ignoreCase = true) || url.endsWith(".ism", ignoreCase = true) -> SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        url.startsWith("rtsp://", ignoreCase = true) -> RtspMediaSource.Factory().createMediaSource(mediaItem)
+        else -> ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
     }
 
     private fun refreshTracks(tracks: Tracks) {
@@ -397,15 +413,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleFullscreen() {
-        isFullscreen = !isFullscreen
-        val controlsVisible = if (isFullscreen) View.GONE else View.VISIBLE
-        (playerView.parent as? LinearLayout)?.getChildAt(1)?.visibility = controlsVisible
-        requestedOrientation = if (isFullscreen) {
-            fullscreenButton.text = "Exit"
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (isFullscreen) exitFullscreen() else enterFullscreen()
+    }
+
+    private fun enterFullscreen() {
+        isFullscreen = true
+        controlsPanel.visibility = View.GONE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.insetsController?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+            window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
-            fullscreenButton.text = "Fullscreen"
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                )
+        }
+    }
+
+    private fun exitFullscreen() {
+        isFullscreen = false
+        controlsPanel.visibility = View.VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.insetsController?.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         }
     }
 
